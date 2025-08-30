@@ -1,0 +1,109 @@
+import sys
+from pathlib import Path
+
+#!/usr/bin/env python3
+# File Read & Write Challenge with error handling
+
+
+def prompt_input_filename():
+    name = input("Enter filename to read: ").strip()
+    if not name:
+        print("No filename provided. Exiting.")
+        sys.exit(1)
+    return Path(name)
+
+def read_file(path):
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            return f.readlines()
+    except UnicodeDecodeError:
+        # try a permissive encoding fallback
+        try:
+            with path.open("r", encoding="latin-1") as f:
+                return f.readlines()
+        except Exception as e:
+            print(f"Error reading file with fallback encoding: {e}")
+            raise
+    except FileNotFoundError:
+        print(f"File not found: {path}")
+        raise
+    except PermissionError:
+        print(f"Permission denied: {path}")
+        raise
+    except IsADirectoryError:
+        print(f"Is a directory, not a file: {path}")
+        raise
+    except Exception as e:
+        print(f"Unexpected error reading file: {e}")
+        raise
+
+def process_lines(lines):
+    out_lines = []
+    blank_prev = False
+    for i, line in enumerate(lines, start=1):
+        # Remove trailing whitespace but preserve leading whitespace
+        cleaned = line.rstrip()
+        is_blank = (cleaned == "")
+        # collapse multiple blank lines into one
+        if is_blank and blank_prev:
+            continue
+        blank_prev = is_blank
+        # add line numbers (aligned) but keep blank lines readable
+        numbered = f"{i:4d}: {cleaned}\n" if not is_blank else f"{i:4d}:\n"
+        out_lines.append(numbered)
+    return out_lines
+
+def default_output_path(input_path):
+    stem = input_path.stem or "output"
+    suffix = input_path.suffix or ".txt"
+    return input_path.with_name(f"{stem}_modified{suffix}")
+
+def write_file(path, lines):
+    try:
+        with path.open("w", encoding="utf-8") as f:
+            f.writelines(lines)
+    except PermissionError:
+        print(f"Permission denied when writing: {path}")
+        raise
+    except Exception as e:
+        print(f"Unexpected error writing file: {e}")
+        raise
+
+def summary(orig_path, orig_lines):
+    total_lines = len(orig_lines)
+    total_words = sum(len(l.split()) for l in orig_lines)
+    total_chars = sum(len(l) for l in orig_lines)
+    return f"# Original: {orig_path.name} | lines={total_lines} words={total_words} chars={total_chars}\n\n"
+
+def main():
+    input_path = prompt_input_filename()
+    try:
+        orig_lines = read_file(input_path)
+    except Exception:
+        sys.exit(1)
+
+    header = summary(input_path, orig_lines)
+    processed = process_lines(orig_lines)
+    final_lines = [header] + processed
+
+    out_path = default_output_path(input_path)
+    prompt = f"Write to '{out_path}'? Press Enter to accept or type another filename: "
+    alt = input(prompt).strip()
+    if alt:
+        out_path = Path(alt)
+
+    if out_path.exists():
+        resp = input(f"'{out_path}' exists. Overwrite? (y/N): ").strip().lower()
+        if resp != "y":
+            print("Aborted by user.")
+            sys.exit(1)
+
+    try:
+        write_file(out_path, final_lines)
+    except Exception:
+        sys.exit(1)
+
+    print(f"Wrote modified file to: {out_path}")
+
+if __name__ == "__main__":
+    main()
